@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄 Новогодняя Своя Игра 🎅</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;700;900&display=swap');
+        * { box-sizing: border-box; font-family: 'Nunito', sans-serif; }
+        body {
+            background: linear-gradient(180deg, #0a1128 0%, #1a2744 40%, #2d1b4e 100%);
+            color: #f0f4ff; margin: 0; padding: 20px;
+            display: flex; justify-content: center; min-height: 100vh;
+            position: relative; overflow-x: hidden;
+        }
+        .snowflake {
+            position: fixed; top: -10px; color: #fff; font-size: 1.2em;
+            opacity: 0.8; pointer-events: none; z-index: 0;
+            animation: fall linear infinite;
+        }
+        @keyframes fall { to { transform: translateY(105vh) rotate(360deg); } }
+        .garland {
+            position: fixed; top: 0; left: 0; right: 0; height: 60px;
+            z-index: 1; pointer-events: none;
+        }
+        .garland::before {
+            content: ''; position: absolute; top: 15px; left: 0; right: 0; height: 30px;
+            background-image:
+                radial-gradient(circle, #ff3b3b 0 6px, transparent 7px),
+                radial-gradient(circle, #ffd700 0 6px, transparent 7px),
+                radial-gradient(circle, #2ecc71 0 6px, transparent 7px),
+                radial-gradient(circle, #3498db 0 6px, transparent 7px),
+                radial-gradient(circle, #e94560 0 6px, transparent 7px);
+            background-size: 80px 30px;
+            background-position: 0 0, 16px 0, 32px 0, 48px 0, 64px 0;
+            background-repeat: repeat-x;
+            animation: twinkle 1.5s ease-in-out infinite alternate;
+        }
+        @keyframes twinkle {
+            0% { filter: brightness(0.7); }
+            100% { filter: brightness(1.4); }
+        }
+        .container {
+            width: 100%; max-width: 1100px;
+            background: rgba(10, 17, 40, 0.85);
+            backdrop-filter: blur(10px);
+            border-radius: 20px; padding: 30px;
+            border: 2px solid rgba(255, 215, 0, 0.4);
+            box-shadow: 0 0 40px rgba(255, 215, 0, 0.15), 0 20px 60px rgba(0,0,0,0.6);
+            position: relative; z-index: 2; margin-top: 40px;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-family: 'Mountains of Christmas', cursive;
+            font-size: 3.2em; text-align: center; margin: 0 0 10px;
+            background: linear-gradient(90deg, #ffd700, #ff3b3b, #ffd700);
+            -webkit-background-clip: text; background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 30px rgba(255, 215, 0, 0.3);
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 5px rgba(255, 215, 0, 0.5)); }
+            to { filter: drop-shadow(0 0 20px rgba(255, 59, 59, 0.7)); }
+        }
+        h3 { color: #ffd700; margin-top: 0; }
+        h4 { color: #ff3b3b; }
+        input, button, select {
+            padding: 12px; margin: 6px 0; border-radius: 10px;
+            border: 1px solid rgba(255, 215, 0, 0.3); font-size: 15px;
+            width: 100%; font-family: 'Nunito', sans-serif;
+        }
+        input, select { background: rgba(26, 39, 68, 0.9); color: #f0f4ff; }
+        input:focus, select:focus {
+            outline: none; border-color: #ffd700;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.4);
+        }
+        input::placeholder { color: #8899bb; }
+        button {
+            background: linear-gradient(135deg, #e94560, #b81d3a);
+            color: white; cursor: pointer; font-weight: 700;
+            border: 2px solid rgba(255, 215, 0, 0.5);
+            transition: all 0.2s; text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+        }
+        button:hover {
+            background: linear-gradient(135deg, #ff5a75, #d42a4a);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(233, 69, 96, 0.4);
+        }
+        button:active { transform: translateY(0); }
+        button:disabled { background: #444; border-color: #555; cursor: not-allowed; transform: none; }
+        button.small { padding: 5px 10px; font-size: 12px; width: auto; margin: 2px; }
+        .row { display: flex; gap: 15px; flex-wrap: wrap; }
+        .col { flex: 1; min-width: 250px; }
+        .card {
+            background: rgba(26, 39, 68, 0.8); padding: 20px;
+            border-radius: 14px; margin: 10px 0;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.3);
+        }
+        .scoreboard {
+            display: flex; flex-wrap: wrap; gap: 10px;
+            background: rgba(26, 39, 68, 0.8); padding: 14px;
+            border-radius: 14px; margin: 10px 0;
+            border: 1px solid rgba(255, 215, 0, 0.2);
+        }
+        .score-item {
+            background: linear-gradient(135deg, rgba(233, 69, 96, 0.2), rgba(255, 215, 0, 0.1));
+            padding: 10px 14px; border-radius: 10px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        .score-item.active-turn {
+            border-color: #ffd700;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.3), rgba(233, 69, 96, 0.2));
+        }
+        .buzz-btn {
+            width: 100%; height: 160px; font-size: 38px;
+            font-family: 'Mountains of Christmas', cursive;
+            background: radial-gradient(circle at 30% 30%, #ff5a75, #b81d3a 60%, #6b0e22);
+            border-radius: 50%; margin: 20px 0;
+            border: 6px solid #ffd700;
+            box-shadow: 0 0 40px rgba(233, 69, 96, 0.6), inset 0 -10px 30px rgba(0,0,0,0.4);
+            color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,0.5);
+            transition: all 0.15s;
+        }
+        .buzz-btn:hover {
+            box-shadow: 0 0 60px rgba(255, 215, 0, 0.8), inset 0 -10px 30px rgba(0,0,0,0.4);
+            transform: scale(1.03);
+        }
+        .buzz-btn:active { transform: scale(0.94); }
+        .buzz-btn:disabled { background: #444; border-color: #666; box-shadow: none; }
+        .admin-panel {
+            border: 2px dashed rgba(255, 215, 0, 0.5);
+            padding: 20px; margin-top: 15px; border-radius: 14px;
+            background: rgba(26, 39, 68, 0.5);
+        }
+        .theme-card {
+            background: rgba(10, 17, 40, 0.7); padding: 15px;
+            border-radius: 12px; border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        .theme-card h4 { color: #ffd700; margin: 0 0 10px; text-align: center; }
+        .question-btn {
+            width: 100%; margin: 4px 0; padding: 10px; font-size: 14px;
+            background: linear-gradient(135deg, #2d1b4e, #1a2744);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        .question-btn:hover {
+            background: linear-gradient(135deg, #e94560, #b81d3a);
+            border-color: #ffd700;
+        }
+        .question-btn.secret { border-color: #9b59b6; }
+        .question-btn.modifier { border-color: #f39c12; }
+        .question-btn.used { background: #333; color: #666; border-color: #444; cursor: not-allowed; }
+        .question-modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(ellipse at center, rgba(26, 39, 68, 0.98), rgba(10, 17, 40, 0.99));
+            display: flex; flex-direction: column; justify-content: center;
+            align-items: center; z-index: 1000; padding: 20px; text-align: center;
+        }
+        .question-text {
+            font-size: 32px; margin-bottom: 25px; color: #fff;
+            max-width: 800px; text-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+        }
+        .modifier-badge {
+            display: inline-block; padding: 6px 16px; border-radius: 20px;
+            font-size: 15px; margin: 5px; font-weight: 700; color: #fff;
+        }
+        .mod-half { background: linear-gradient(135deg, #f39c12, #e67e22); }
+        .mod-double { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+        .mod-negative { background: linear-gradient(135deg, #e74c3c, #c0392b); }
+        .mod-secret { background: linear-gradient(135deg, #9b59b6, #8e44ad); }
+        .mod-points { background: linear-gradient(135deg, #3498db, #2980b9); }
+        .error { color: #ff3b3b; text-align: center; min-height: 20px; font-weight: 700; }
+        .room-code {
+            font-size: 26px; color: #ffd700; font-weight: 900;
+            letter-spacing: 4px; text-shadow: 0 0 15px rgba(255, 215, 0, 0.6);
+            font-family: 'Mountains of Christmas', cursive;
+        }
+        .grid-board {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+            gap: 12px;
+        }
+        .turn-indicator {
+            text-align: center; font-size: 18px; color: #ffd700;
+            font-weight: 700; margin: 10px 0; padding: 10px;
+            background: rgba(255, 215, 0, 0.1); border-radius: 10px;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        .supergame-theme {
+            display: inline-block; padding: 10px 20px; margin: 5px;
+            background: linear-gradient(135deg, #2d1b4e, #1a2744);
+            border: 2px solid #ffd700; border-radius: 10px;
+            cursor: pointer; font-weight: 700;
+        }
+        .supergame-theme:hover { background: linear-gradient(135deg, #e94560, #b81d3a); }
+        .bet-slider { width: 100%; margin: 20px 0; }
+        .bet-value { font-size: 24px; color: #ffd700; font-weight: 900; }
+        .supergame-result {
+            background: rgba(26, 39, 68, 0.8); padding: 15px;
+            border-radius: 10px; margin: 10px 0;
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+        @media (max-width: 600px) {
+            h1 { font-size: 2.2em; }
+            .question-text { font-size: 24px; }
+            .buzz-btn { height: 130px; font-size: 30px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="garland"></div>
+    <div class="container">
+        <h1>🎄 Своя Игра 🎅</h1>
+
+        <div id="main-screen">
+            <div class="row">
+                <div class="col card">
+                    <h3>👤 Игрок</h3>
+                    <input type="text" id="player-name" placeholder="❄️ Ваше имя" maxlength="20">
+                    <input type="text" id="room-id-input" placeholder="🎁 Код комнаты" maxlength="4" style="text-transform:uppercase;">
+                    <button onclick="joinAsPlayer()">🎮 Войти в игру</button>
+                </div>
+                <div class="col card">
+                    <h3>👑 Админ</h3>
+                    <input type="password" id="admin-pass" placeholder="🔑 Пароль">
+                    <button onclick="createAsAdmin()">🎅 Создать игру</button>
+                </div>
+            </div>
+            <p id="error-msg" class="error"></p>
+        </div>
+
+        <div id="game-screen" class="hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>🎁 Комната: <span id="display-room-id" class="room-code"></span></div>
+                <div>Раунд: <span id="display-round" style="color:#ffd700; font-weight:900;">—</span></div>
+                <button onclick="location.reload()" style="width:auto; padding:8px 16px;">🚪 Выйти</button>
+            </div>
+            <div id="player-list" class="scoreboard"></div>
+            <div id="turn-indicator" class="turn-indicator hidden"></div>
+
+            <div id="admin-panel" class="admin-panel hidden">
+                <h3>⚙️ Панель Деда Мороза</h3>
+                <div class="row">
+                    <div class="col"><button onclick="startRound(1)">▶ Раунд 1 (100–500)</button></div>
+                    <div class="col"><button onclick="startRound(2)">▶ Раунд 2 (500–1000)</button></div>
+                    <div class="col"><button onclick="startRound(3)">▶ Раунд 3 (1000–1500)</button></div>
+                </div>
+                <button onclick="startSupergame()" style="margin-top:10px; background:linear-gradient(135deg,#9b59b6,#8e44ad);">🌟 НАЧАТЬ СУПЕРИГРУ</button>
+            </div>
+
+            <div id="game-board" class="hidden">
+                <h3>🎯 Игровое поле</h3>
+                <div id="themes-grid" class="grid-board"></div>
+            </div>
+
+            <div id="supergame-panel" class="hidden card">
+                <h3>🌟 Суперигра</h3>
+                <div id="supergame-removal" class="hidden">
+                    <p>Убирайте темы по очереди, пока не останется одна:</p>
+                    <div id="supergame-themes"></div>
+                </div>
+                <div id="supergame-betting" class="hidden">
+                    <p>Тема: <strong id="supergame-theme-name"></strong></p>
+                    <p>Поставьте баллы (не больше вашего счёта):</p>
+                    <input type="range" id="bet-slider" class="bet-slider" min="0" max="100" value="0" oninput="updateBetValue()">
+                    <div class="bet-value" id="bet-value">0</div>
+                    <button onclick="placeBet()">💰 Поставить</button>
+                </div>
+                <div id="supergame-answering" class="hidden">
+                    <p>Вопрос: <strong id="supergame-question"></strong></p>
+                    <input type="text" id="supergame-answer-input" placeholder="Ваш ответ">
+                    <button onclick="submitSupergameAnswer()">📝 Ответить</button>
+                </div>
+                <div id="supergame-results" class="hidden">
+                    <h4>Результаты</h4>
+                    <div id="supergame-results-list"></div>
+                </div>
+            </div>
+
+            <div id="buzz-section" class="hidden">
+                <button id="buzz-btn" class="buzz-btn" onclick="buzz()">ЖМЯК!</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="question-modal" class="question-modal hidden">
+        <div id="modifier-display"></div>
+        <div id="question-text" class="question-text"></div>
+        <div id="buzz-info" style="font-size:20px; margin-bottom:20px; color:#ffd700; font-weight:700;"></div>
+
+        <div id="secret-assign-panel" class="hidden">
+            <p style="color:#ffd700;">Выберите, кому отдать секретный вопрос:</p>
+            <div id="secret-players"></div>
+        </div>
+
+        <div id="admin-answer-display" class="hidden" style="background:rgba(46,204,113,0.15); padding:15px 30px; border-radius:12px; margin:15px 0; border:2px solid #2ecc71;">
+            <div style="font-size:14px; color:#aab;">Правильный ответ:</div>
+            <div id="admin-answer-text" style="font-size:26px; color:#2ecc71; font-weight:900;"></div>
+        </div>
+
+        <div id="admin-answer-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+            <button onclick="resolveAnswer(true)" style="background:linear-gradient(135deg,#2ecc71,#27ae60); width:auto; padding:15px 30px;">✅ Верно</button>
+            <button onclick="resolveAnswer(false)" style="background:linear-gradient(135deg,#e74c3c,#c0392b); width:auto; padding:15px 30px;">❌ Неверно</button>
+            <button onclick="hideQuestion()" style="background:#555; width:auto; padding:15px 30px;">Скрыть</button>
+        </div>
+
+        <div id="admin-supergame-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:20px;">
+            <p style="color:#ffd700; width:100%;">Выберите победителя суперигры:</p>
+            <div id="supergame-winner-buttons"></div>
+        </div>
+    </div>
+
+    <script>
+        for (let i = 0; i < 40; i++) {
+            const s = document.createElement('div');
+            s.className = 'snowflake';
+            s.innerText = ['❄','❅','❆','✦','✧'][Math.floor(Math.random()*5)];
+            s.style.left = Math.random() * 100 + 'vw';
+            s.style.animationDuration = (5 + Math.random() * 10) + 's';
+            s.style.animationDelay = Math.random() * 10 + 's';
+            s.style.fontSize = (0.6 + Math.random() * 1.2) + 'em';
+            s.style.opacity = 0.4 + Math.random() * 0.5;
+            document.body.appendChild(s);
+        }
+
+        const socket = io();
+        let currentRoomId = null, isAdmin = false, mySid = null;
+        let currentThemeData = null;
+        let currentPlayerSid = null;
+
+        socket.on('connect', () => { mySid = socket.id; });
+
+        function showError(msg) {
+            document.getElementById('error-msg').innerText = msg;
+            setTimeout(() => document.getElementById('error-msg').innerText = '', 4000);
+        }
+        function createAsAdmin() { socket.emit('create_room', { password: document.getElementById('admin-pass').value }); }
+        function joinAsPlayer() {
+            const name = document.getElementById('player-name').value.trim();
+            const roomId = document.getElementById('room-id-input').value.toUpperCase().trim();
+            if (!name || !roomId) { showError('Заполните имя и код'); return; }
+            socket.emit('join_room', { name, room_id: roomId });
+        }
+
+        socket.on('room_created', d => {
+            currentRoomId = d.room_id; isAdmin = true;
+            document.getElementById('display-room-id').innerText = currentRoomId;
+            document.getElementById('main-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('admin-panel').classList.remove('hidden');
+        });
+        socket.on('joined_successfully', d => {
+            currentRoomId = d.room_id; isAdmin = false;
+            document.getElementById('display-room-id').innerText = currentRoomId;
+            document.getElementById('main-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+        });
+        socket.on('error', d => showError(d.msg));
+        socket.on('update_player_list', d => {
+            document.getElementById('player-list').innerHTML = d.players.map(p => {
+                let h = `<div class="score-item ${p.sid === currentPlayerSid ? 'active-turn' : ''}"><strong>${p.name}</strong>: ${p.score} 🎁`;
+                if (isAdmin) h += ` <button class="small" onclick="adjustScore('${p.sid}',100)">+100</button><button class="small" onclick="adjustScore('${p.sid}',-100)">-100</button>`;
+                return h + '</div>';
+            }).join('') || '<em>❄️ Ожидание игроков...</em>';
+        });
+        socket.on('room_closed', d => { alert(d.reason); location.reload(); });
+
+        function startRound(n) { socket.emit('admin_start_round', { round: n }); }
+        function startSupergame() { socket.emit('admin_start_supergame'); }
+        function adjustScore(sid, delta) { socket.emit('admin_adjust_score', { player_sid: sid, delta }); }
+
+        socket.on('round_started', d => {
+            currentThemeData = d.themes;
+            currentPlayerSid = d.current_player;
+            document.getElementById('display-round').innerText = d.round;
+            document.getElementById('admin-panel').classList.add('hidden');
+            document.getElementById('game-board').classList.remove('hidden');
+            document.getElementById('turn-indicator').classList.remove('hidden');
+            renderGameBoard();
+            updateTurnIndicator();
+        });
+        function renderGameBoard() {
+            const grid = document.getElementById('themes-grid');
+            grid.innerHTML = Object.entries(currentThemeData).map(([theme, questions]) => `
+                <div class="theme-card">
+                    <h4>🎯 ${theme}</h4>
+                    ${questions.map((q, qi) => {
+                        const used = q.used ? 'used' : '';
+                        const secret = q.is_secret ? 'secret' : '';
+                        const modifier = q.is_modifier ? 'modifier' : '';
+                        const label = q.is_modifier ? `⚡ ${q.modifier_name} (${q.points})` : `${q.points}`;
+                        const disabled = q.used || (mySid !== currentPlayerSid) ? 'disabled' : '';
+                        return `<button class="question-btn ${used} ${secret} ${modifier}" onclick="selectQuestion('${theme}', ${qi})" ${disabled}>${label}</button>`;
+                    }).join('')}
+                </div>
+            `).join('');
+        }
+        function selectQuestion(theme, qi) {
+            socket.emit('select_question', { theme, q_idx: qi });
+        }
+        function updateTurnIndicator() {
+            const el = document.getElementById('turn-indicator');
+            if (!currentPlayerSid) { el.classList.add('hidden'); return; }
+            el.classList.remove('hidden');
+            const playerEl = [...document.querySelectorAll('.score-item')].find(e => e.classList.contains('active-turn'));
+            const name = playerEl ? playerEl.querySelector('strong').innerText : '...';
+            el.innerText = `🎯 Сейчас выбирает: ${name}`;
+        }
+
+        // Модификатор
+        socket.on('modifier_appeared', d => {
+            document.getElementById('question-modal').classList.remove('hidden');
+            document.getElementById('question-text').innerText = `⚡ МОДИФИКАТОР: ${d.modifier_name}`;
+            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-half">${d.modifier_name}</span>`;
+            document.getElementById('buzz-info').innerText = 'Кто первый нажмёт ЖМЯК — забирает ход!';
+            document.getElementById('secret-assign-panel').classList.add('hidden');
+            document.getElementById('admin-answer-display').classList.add('hidden');
+            document.getElementById('admin-answer-controls').classList.add('hidden');
+            document.getElementById('buzz-section').classList.remove('hidden');
+            document.getElementById('buzz-btn').disabled = false;
+            if (isAdmin) document.getElementById('buzz-section').classList.add('hidden');
+        });
+        socket.on('modifier_buzzed', d => {
+            document.getElementById('question-modal').classList.add('hidden');
+            document.getElementById('buzz-section').classList.add('hidden');
+            alert(`⚡ ${d.player_name} забирает модификатор «${d.modifier_name}» и ход!`);
+            document.getElementById('turn-indicator').innerText = `🎯 Сейчас выбирает: ${d.player_name}`;
+        });
+
+        // Обычный вопрос
+        socket.on('show_question', d => {
+            document.getElementById('question-modal').classList.remove('hidden');
+            document.getElementById('question-text').innerText = d.question;
+            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-points">${d.points} баллов</span>`;
+            document.getElementById('buzz-info').innerText = '⚡ Нажмите ЖМЯК!';
+            document.getElementById('secret-assign-panel').classList.add('hidden');
+            document.getElementById('admin-answer-display').classList.add('hidden');
+            document.getElementById('admin-answer-controls').classList.add('hidden');
+            document.getElementById('buzz-section').classList.remove('hidden');
+            document.getElementById('buzz-btn').disabled = false;
+            if (isAdmin) document.getElementById('buzz-section').classList.add('hidden');
+        });
+        socket.on('admin_show_answer', d => {
+            if (!isAdmin) return;
+            document.getElementById('admin-answer-text').innerText = d.answer;
+            document.getElementById('admin-answer-display').classList.remove('hidden');
+        });
+
+        // Секретный вопрос
+        socket.on('secret_question_choose', d => {
+            document.getElementById('question-modal').classList.remove('hidden');
+            document.getElementById('question-text').innerText = `🤫 СЕКРЕТНЫЙ ВОПРОС: ${d.question}`;
+            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-secret">СЕКРЕТНЫЙ</span><span class="modifier-badge mod-points">${d.points} баллов</span>`;
+            document.getElementById('buzz-info').innerText = 'Выберите, кому отдать этот вопрос:';
+            document.getElementById('buzz-section').classList.add('hidden');
+            document.getElementById('admin-answer-display').classList.add('hidden');
+            document.getElementById('admin-answer-controls').classList.add('hidden');
+            const panel = document.getElementById('secret-assign-panel');
+            panel.classList.remove('hidden');
+            document.getElementById('secret-players').innerHTML = d.players
+                .filter(p => p.sid !== d.holder_sid)
+                .map(p => `<button class="small" onclick="assignSecret('${p.sid}')" style="margin:5px;">${p.name}</button>`)
+                .join('');
+        });
+        function assignSecret(targetSid) {
+            socket.emit('secret_assign', { target_sid: targetSid });
+            document.getElementById('question-modal').classList.add('hidden');
+        }
+        socket.on('secret_assigned', d => {
+            document.getElementById('question-modal').classList.remove('hidden');
+            document.getElementById('question-text').innerText = d.question;
+            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-secret">СЕКРЕТНЫЙ</span><span class="modifier-badge mod-points">${d.points} баллов</span>`;
+            document.getElementById('buzz-info').innerText = `🎯 Отвечает: ${d.target_name}`;
+            document.getElementById('secret-assign-panel').classList.add('hidden');
+            document.getElementById('buzz-section').classList.add('hidden');
+            if (isAdmin) {
+                document.getElementById('admin-answer-display').classList.remove('hidden');
+                document.getElementById('admin-answer-controls').classList.remove('hidden');
+            }
+        });
+        socket.on('admin_secret_question', d => {
+            if (!isAdmin) return;
+            document.getElementById('question-text').innerText = `🤫 СЕКРЕТНЫЙ (выбрал ${d.holder_name}): ${d.question}`;
+            document.getElementById('admin-answer-text').innerText = d.answer;
+            document.getElementById('admin-answer-display').classList.remove('hidden');
+            document.getElementById('admin-answer-controls').classList.add('hidden');
+            document.getElementById('buzz-section').classList.add('hidden');
+        });
+        socket.on('admin_secret_assigned', d => {
+            if (!isAdmin) return;
+            document.getElementById('buzz-info').innerText = `🎯 Отвечает: ${d.target_name}`;
+            document.getElementById('admin-answer-controls').classList.remove('hidden');
+        });
+
+        // Общие
+        function buzz() {
+            document.getElementById('buzz-btn').disabled = true;
+            socket.emit('buzz');
+        }
+        socket.on('buzz_result', d => {
+            document.getElementById('buzz-section').classList.add('hidden');
+            document.getElementById('buzz-info').innerText = `🎯 Отвечает: ${d.player_name}`;
+            if (isAdmin) document.getElementById('admin-answer-controls').classList.remove('hidden');
+        });
+        function resolveAnswer(c) { socket.emit('admin_resolve_answer', { correct: c }); }
+        function hideQuestion() {
+            document.getElementById('question-modal').classList.add('hidden');
+            document.getElementById('buzz-section').classList.add('hidden');
+            document.getElementById('admin-answer-display').classList.add('hidden');
+            document.getElementById('admin-answer-controls').classList.add('hidden');
+        }
+        socket.on('answer_result', d => {
+            hideQuestion();
+            alert(`${d.correct?'✅ Верно!':'❌ Неверно!'}\n${d.player_name}: ${d.points_change>0?'+':''}${d.points_change}\nСчет: ${d.new_score}\nОтвет: ${d.answer}`);
+        });
+        socket.on('turn_changed', d => {
+            currentPlayerSid = d.current_player;
+            updateTurnIndicator();
+            renderGameBoard();
+        });
+
+        // Суперигра
+        socket.on('supergame_started', d => {
+            document.getElementById('admin-panel').classList.add('hidden');
+            document.getElementById('game-board').classList.add('hidden');
+            document.getElementById('supergame-panel').classList.remove('hidden');
+            document.getElementById('supergame-removal').classList.remove('hidden');
+            document.getElementById('supergame-themes').innerHTML = d.themes.map(t => 
+                `<span class="supergame-theme" onclick="removeTheme('${t}')">${t}</span>`
+            ).join('');
+        });
+        function removeTheme(t) {
+            socket.emit('supergame_remove_theme', { theme: t });
+        }
+        socket.on('supergame_theme_removed', d => {
+            document.getElementById('supergame-themes').innerHTML = d.themes.map(t => 
+                `<span class="supergame-theme" onclick="removeTheme('${t}')">${t}</span>`
+            ).join('');
+        });
+        socket.on('supergame_betting', d => {
+            document.getElementById('supergame-removal').classList.add('hidden');
+            document.getElementById('supergame-betting').classList.remove('hidden');
+            document.getElementById('supergame-theme-name').innerText = d.theme;
+            const me = d.players.find(p => p.sid === mySid);
+            const maxBet = me ? Math.max(0, me.score) : 100;
+            const slider = document.getElementById('bet-slider');
+            slider.max = maxBet;
+            slider.value = 0;
+            document.getElementById('bet-value').innerText = '0';
+        });
+        function updateBetValue() {
+            document.getElementById('bet-value').innerText = document.getElementById('bet-slider').value;
+        }
+        function placeBet() {
+            const bet = parseInt(document.getElementById('bet-slider').value);
+            socket.emit('supergame_place_bet', { bet });
+            document.getElementById('supergame-betting').classList.add('hidden');
+        }
+        socket.on('supergame_question', d => {
+            document.getElementById('supergame-answering').classList.remove('hidden');
+            document.getElementById('supergame-question').innerText = d.question;
+        });
+        function submitSupergameAnswer() {
+            const ans = document.getElementById('supergame-answer-input').value.trim();
+            if (!ans) return;
+            socket.emit('supergame_answer', { answer: ans });
+            document.getElementById('supergame-answering').classList.add('hidden');
+        }
+        socket.on('supergame_results', d => {
+            document.getElementById('supergame-results').classList.remove('hidden');
+            document.getElementById('supergame-results-list').innerHTML = d.results.map(r => 
+                `<div class="supergame-result"><strong>${r.name}</strong>: «${r.answer}» (ставка: ${r.bet})</div>`
+            ).join('') + `<p style="color:#ffd700;">Правильный ответ: ${d.correct_answer}</p>`;
+        });
+        socket.on('admin_supergame_results', d => {
+            if (!isAdmin) return;
+            document.getElementById('admin-supergame-controls').classList.remove('hidden');
+            document.getElementById('supergame-winner-buttons').innerHTML = d.results.map(r => 
+                `<button class="small" onclick="resolveSupergame('${r.name}')">🏆 ${r.name}</button>`
+            ).join('');
+        });
+        function resolveSupergame(name) {
+            const sid = [...document.querySelectorAll('.score-item')].find(e => e.innerText.includes(name))?.getAttribute('data-sid');
+            socket.emit('admin_supergame_resolve', { winner_sid: sid });
+        }
+        socket.on('supergame_finished', d => {
+            alert(`🏆 Победитель суперигры: ${d.winner_name} (${d.winner_score} баллов)`);
+            location.reload();
+        });
+    </script>
+</body>
+</html>
