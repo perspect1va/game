@@ -150,8 +150,6 @@
             background: linear-gradient(135deg, #e94560, #b81d3a);
             border-color: #ffd700;
         }
-        .question-btn.secret { border-color: #9b59b6; }
-        .question-btn.modifier { border-color: #f39c12; }
         .question-btn.used { background: #333; color: #666; border-color: #444; cursor: not-allowed; }
         .question-modal {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -167,9 +165,6 @@
             display: inline-block; padding: 6px 16px; border-radius: 20px;
             font-size: 15px; margin: 5px; font-weight: 700; color: #fff;
         }
-        .mod-half { background: linear-gradient(135deg, #f39c12, #e67e22); }
-        .mod-double { background: linear-gradient(135deg, #2ecc71, #27ae60); }
-        .mod-negative { background: linear-gradient(135deg, #e74c3c, #c0392b); }
         .mod-secret { background: linear-gradient(135deg, #9b59b6, #8e44ad); }
         .mod-points { background: linear-gradient(135deg, #3498db, #2980b9); }
         .error { color: #ff3b3b; text-align: center; min-height: 20px; font-weight: 700; }
@@ -278,39 +273,38 @@
                     <div id="supergame-results-list"></div>
                 </div>
             </div>
-
-            <!-- Кнопка ЖМЯК -->
-            <div id="buzz-section" class="hidden" style="margin-top: 20px;">
-                <button id="buzz-btn" class="buzz-btn" onclick="buzz()">ЖМЯК!</button>
-            </div>
         </div>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО С ВОПРОСОМ И КНОПКОЙ -->
     <div id="question-modal" class="question-modal hidden">
         <div id="modifier-display"></div>
         <div id="question-text" class="question-text"></div>
         <div id="buzz-info" style="font-size:20px; margin-bottom:20px; color:#ffd700; font-weight:700;"></div>
 
-        <!-- Секретный вопрос: выбор игрока -->
-        <div id="secret-assign-panel" class="hidden">
-            <p style="color:#ffd700;">Выберите, кому отдать секретный вопрос:</p>
+        <!-- Кнопка ЖМЯК теперь ЗДЕСЬ -->
+        <div id="buzz-section" style="margin: 20px 0;">
+            <button id="buzz-btn" class="buzz-btn" onclick="buzz()">ЖМЯК!</button>
+        </div>
+
+        <!-- Панель для секретного вопроса (кому отдать) -->
+        <div id="secret-assign-panel" class="hidden" style="margin-top:20px; background:rgba(0,0,0,0.5); padding:20px; border-radius:12px;">
+            <p style="color:#ffd700;">Выберите, кому отдать этот вопрос:</p>
             <div id="secret-players"></div>
         </div>
 
-        <!-- Блок ответа для админа -->
+        <!-- Панель для админа -->
         <div id="admin-answer-display" class="hidden" style="background:rgba(46,204,113,0.15); padding:15px 30px; border-radius:12px; margin:15px 0; border:2px solid #2ecc71;">
             <div style="font-size:14px; color:#aab;">Правильный ответ:</div>
             <div id="admin-answer-text" style="font-size:26px; color:#2ecc71; font-weight:900;"></div>
         </div>
 
-        <!-- Кнопки управления ответом для админа -->
         <div id="admin-answer-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
             <button onclick="resolveAnswer(true)" style="background:linear-gradient(135deg,#2ecc71,#27ae60); width:auto; padding:15px 30px;">✅ Верно</button>
             <button onclick="resolveAnswer(false)" style="background:linear-gradient(135deg,#e74c3c,#c0392b); width:auto; padding:15px 30px;">❌ Неверно</button>
             <button onclick="hideQuestion()" style="background:#555; width:auto; padding:15px 30px;">Скрыть</button>
         </div>
 
-        <!-- Управление суперигрой для админа -->
         <div id="admin-supergame-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:20px;">
             <p style="color:#ffd700; width:100%;">Выберите победителя суперигры:</p>
             <div id="supergame-winner-buttons"></div>
@@ -318,7 +312,6 @@
     </div>
 
     <script>
-        // Снежинки
         for (let i = 0; i < 40; i++) {
             const s = document.createElement('div');
             s.className = 'snowflake';
@@ -387,6 +380,7 @@
             renderGameBoard();
             updateTurnIndicator();
         });
+        
         function renderGameBoard() {
             const grid = document.getElementById('themes-grid');
             grid.innerHTML = Object.entries(currentThemeData).map(([theme, questions]) => `
@@ -394,18 +388,19 @@
                     <h4>🎯 ${theme}</h4>
                     ${questions.map((q, qi) => {
                         const used = q.used ? 'used' : '';
-                        const secret = q.is_secret ? 'secret' : '';
-                        const modifier = q.is_modifier ? 'modifier' : '';
-                        const label = q.is_modifier ? `⚡ ${q.modifier_name} (${q.points})` : `${q.points}`;
+                        // Игроки видят только баллы, никаких секретов или модификаторов
+                        const label = `${q.points}`;
                         const disabled = q.used || (mySid !== currentPlayerSid) ? 'disabled' : '';
-                        return `<button class="question-btn ${used} ${secret} ${modifier}" onclick="selectQuestion('${theme}', ${qi})" ${disabled}>${label}</button>`;
+                        return `<button class="question-btn ${used}" onclick="selectQuestion('${theme}', ${qi})" ${disabled}>${label}</button>`;
                     }).join('')}
                 </div>
             `).join('');
         }
+        
         function selectQuestion(theme, qi) {
             socket.emit('select_question', { theme, q_idx: qi });
         }
+        
         function updateTurnIndicator() {
             const el = document.getElementById('turn-indicator');
             if (!currentPlayerSid) { el.classList.add('hidden'); return; }
@@ -415,70 +410,38 @@
             el.innerText = `🎯 Сейчас выбирает: ${name}`;
         }
 
-        // Модификатор
-        socket.on('modifier_appeared', d => {
-            document.getElementById('question-modal').classList.remove('hidden');
-            document.getElementById('question-text').innerText = `⚡ МОДИФИКАТОР: ${d.modifier_name}`;
-            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-half">${d.modifier_name}</span>`;
-            
-            if (isAdmin) {
-                document.getElementById('buzz-info').innerText = 'Ожидание перехвата...';
-                document.getElementById('buzz-section').classList.add('hidden');
-            } else {
-                document.getElementById('buzz-info').innerText = 'Кто первый нажмёт ЖМЯК — забирает ход!';
-                const buzzSec = document.getElementById('buzz-section');
-                buzzSec.classList.remove('hidden');
-                buzzSec.style.display = 'block';
-                document.getElementById('buzz-btn').disabled = false;
-            }
-            
-            document.getElementById('secret-assign-panel').classList.add('hidden');
-            document.getElementById('admin-answer-display').classList.add('hidden');
-            document.getElementById('admin-answer-controls').classList.add('hidden');
-        });
-        socket.on('modifier_buzzed', d => {
-            document.getElementById('question-modal').classList.add('hidden');
-            document.getElementById('buzz-section').classList.add('hidden');
-            alert(`⚡ ${d.player_name} забирает модификатор «${d.modifier_name}» и ход!`);
-            document.getElementById('turn-indicator').innerText = `🎯 Сейчас выбирает: ${d.player_name}`;
-        });
-
-        // Обычный вопрос
+        // Обычный вопрос (и модификатор для игроков выглядит так же)
         socket.on('show_question', d => {
             document.getElementById('question-modal').classList.remove('hidden');
             document.getElementById('question-text').innerText = d.question;
             document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-points">${d.points} баллов</span>`;
+            
+            // Скрываем все панели
+            document.getElementById('secret-assign-panel').classList.add('hidden');
+            document.getElementById('admin-answer-display').classList.add('hidden');
+            document.getElementById('admin-answer-controls').classList.add('hidden');
             
             if (isAdmin) {
                 document.getElementById('buzz-info').innerText = 'Ожидание ответа игроков...';
                 document.getElementById('buzz-section').classList.add('hidden');
             } else {
                 document.getElementById('buzz-info').innerText = '⚡ Нажмите ЖМЯК!';
-                const buzzSec = document.getElementById('buzz-section');
-                buzzSec.classList.remove('hidden');
-                buzzSec.style.display = 'block';
+                document.getElementById('buzz-section').classList.remove('hidden');
                 document.getElementById('buzz-btn').disabled = false;
             }
-            
-            document.getElementById('secret-assign-panel').classList.add('hidden');
-            document.getElementById('admin-answer-display').classList.add('hidden');
-            document.getElementById('admin-answer-controls').classList.add('hidden');
-        });
-        socket.on('admin_show_answer', d => {
-            if (!isAdmin) return;
-            document.getElementById('admin-answer-text').innerText = d.answer;
-            document.getElementById('admin-answer-display').classList.remove('hidden');
         });
 
-        // Секретный вопрос
+        // Секретный вопрос (показывается только выбравшему)
         socket.on('secret_question_choose', d => {
             document.getElementById('question-modal').classList.remove('hidden');
-            document.getElementById('question-text').innerText = `🤫 СЕКРЕТНЫЙ ВОПРОС: ${d.question}`;
-            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-secret">СЕКРЕТНЫЙ</span><span class="modifier-badge mod-points">${d.points} баллов</span>`;
+            document.getElementById('question-text').innerText = `🤫 СЕКРЕТНЫЙ ВОПРОС`;
+            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-secret">СЕКРЕТНО</span><span class="modifier-badge mod-points">${d.points} баллов</span>`;
             document.getElementById('buzz-info').innerText = 'Выберите, кому отдать этот вопрос:';
+            
             document.getElementById('buzz-section').classList.add('hidden');
             document.getElementById('admin-answer-display').classList.add('hidden');
             document.getElementById('admin-answer-controls').classList.add('hidden');
+            
             const panel = document.getElementById('secret-assign-panel');
             panel.classList.remove('hidden');
             document.getElementById('secret-players').innerHTML = d.players
@@ -486,57 +449,79 @@
                 .map(p => `<button class="small" onclick="assignSecret('${p.sid}')" style="margin:5px;">${p.name}</button>`)
                 .join('');
         });
+
         function assignSecret(targetSid) {
             socket.emit('secret_assign', { target_sid: targetSid });
             document.getElementById('question-modal').classList.add('hidden');
         }
+
         socket.on('secret_assigned', d => {
             document.getElementById('question-modal').classList.remove('hidden');
             document.getElementById('question-text').innerText = d.question;
             document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-secret">СЕКРЕТНЫЙ</span><span class="modifier-badge mod-points">${d.points} баллов</span>`;
             document.getElementById('buzz-info').innerText = `🎯 Отвечает: ${d.target_name}`;
+            
             document.getElementById('secret-assign-panel').classList.add('hidden');
             document.getElementById('buzz-section').classList.add('hidden');
+            
             if (isAdmin) {
                 document.getElementById('admin-answer-display').classList.remove('hidden');
                 document.getElementById('admin-answer-controls').classList.remove('hidden');
             }
         });
+
+        // Панели для админа
+        socket.on('admin_show_answer', d => {
+            if (!isAdmin) return;
+            document.getElementById('admin-answer-text').innerText = d.answer;
+            document.getElementById('admin-answer-display').classList.remove('hidden');
+        });
+        
+        socket.on('admin_show_modifier', d => {
+            if (!isAdmin) return;
+            document.getElementById('question-text').innerText = `⚡ МОДИФИКАТОР: ${d.modifier_name}`;
+            document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-points">${d.points} баллов</span>`;
+            document.getElementById('admin-answer-text').innerText = 'Вопрос сгорает (нажмите Верно/Неверно для перехода хода)';
+            document.getElementById('admin-answer-display').classList.remove('hidden');
+            document.getElementById('admin-answer-controls').classList.remove('hidden');
+        });
+
         socket.on('admin_secret_question', d => {
             if (!isAdmin) return;
             document.getElementById('question-text').innerText = `🤫 СЕКРЕТНЫЙ (выбрал ${d.holder_name}): ${d.question}`;
             document.getElementById('admin-answer-text').innerText = d.answer;
             document.getElementById('admin-answer-display').classList.remove('hidden');
             document.getElementById('admin-answer-controls').classList.add('hidden');
-            document.getElementById('buzz-section').classList.add('hidden');
         });
+        
         socket.on('admin_secret_assigned', d => {
             if (!isAdmin) return;
             document.getElementById('buzz-info').innerText = `🎯 Отвечает: ${d.target_name}`;
             document.getElementById('admin-answer-controls').classList.remove('hidden');
         });
 
-        // Общие
         function buzz() {
             document.getElementById('buzz-btn').disabled = true;
             socket.emit('buzz');
         }
+        
         socket.on('buzz_result', d => {
             document.getElementById('buzz-section').classList.add('hidden');
             document.getElementById('buzz-info').innerText = `🎯 Отвечает: ${d.player_name}`;
             if (isAdmin) document.getElementById('admin-answer-controls').classList.remove('hidden');
         });
+        
         function resolveAnswer(c) { socket.emit('admin_resolve_answer', { correct: c }); }
+        
         function hideQuestion() {
             document.getElementById('question-modal').classList.add('hidden');
-            document.getElementById('buzz-section').classList.add('hidden');
-            document.getElementById('admin-answer-display').classList.add('hidden');
-            document.getElementById('admin-answer-controls').classList.add('hidden');
         }
+        
         socket.on('answer_result', d => {
             hideQuestion();
             alert(`${d.correct?'✅ Верно!':'❌ Неверно!'}\n${d.player_name}: ${d.points_change>0?'+':''}${d.points_change}\nСчет: ${d.new_score}\nОтвет: ${d.answer}`);
         });
+        
         socket.on('turn_changed', d => {
             currentPlayerSid = d.current_player;
             updateTurnIndicator();
@@ -600,11 +585,10 @@
             if (!isAdmin) return;
             document.getElementById('admin-supergame-controls').classList.remove('hidden');
             document.getElementById('supergame-winner-buttons').innerHTML = d.results.map(r => 
-                `<button class="small" onclick="resolveSupergame('${r.name}')">🏆 ${r.name}</button>`
+                `<button class="small" onclick="resolveSupergame('${r.sid}')">🏆 ${r.name}</button>`
             ).join('');
         });
-        function resolveSupergame(name) {
-            const sid = [...document.querySelectorAll('.score-item')].find(e => e.innerText.includes(name))?.getAttribute('data-sid');
+        function resolveSupergame(sid) {
             socket.emit('admin_supergame_resolve', { winner_sid: sid });
         }
         socket.on('supergame_finished', d => {
