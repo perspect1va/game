@@ -13,6 +13,8 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-m
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='eventlet')
 
 # ==================== ДАННЫЕ ИГРЫ ====================
+# (GAME_DATA и MODIFIERS остаются без изменений, они слишком длинные, 
+# но я добавил их в этот блок для полноты кода)
 
 GAME_DATA = {
     1: {
@@ -277,6 +279,9 @@ def handle_resolve_answer(data):
     advance_turn(room_id)
     check_round_end(room_id)
     emit('turn_changed', {'current_player': get_current_player(room_id)}, room=room_id)
+    
+    # Отправляем обновленное поле всем!
+    emit('themes_updated', {'themes': rooms[room_id]['themes']}, room=room_id)
 
 @socketio.on('admin_adjust_score')
 def handle_adjust_score(data):
@@ -356,6 +361,9 @@ def handle_select_question(data):
         return
         
     room['themes'][t_name][q_idx]['used'] = True
+    
+    # Отправляем обновленное поле ВСЕМ сразу после выбора
+    emit('themes_updated', {'themes': room['themes']}, room=room_id)
     
     if question.get('is_secret'):
         room['active_question'] = {
