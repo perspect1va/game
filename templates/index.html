@@ -282,7 +282,6 @@
         <div id="question-text" class="question-text"></div>
         <div id="buzz-info" style="font-size:20px; margin-bottom:20px; color:#ffd700; font-weight:700;"></div>
 
-        <!-- Кнопка ЖМЯК -->
         <div id="buzz-section" style="margin: 20px 0;">
             <button id="buzz-btn" class="buzz-btn" onclick="buzz()">ЖМЯК!</button>
         </div>
@@ -381,6 +380,12 @@
             document.getElementById('turn-indicator').classList.remove('hidden');
             renderGameBoard();
             updateTurnIndicator();
+        });
+        
+        // Слушаем обновление поля!
+        socket.on('themes_updated', d => {
+            currentThemeData = d.themes;
+            renderGameBoard();
         });
         
         function renderGameBoard() {
@@ -517,7 +522,7 @@
         socket.on('answer_result', d => {
             hideQuestion();
             alert(`${d.correct?'✅ Верно!':'❌ Неверно!'}\n${d.player_name}: ${d.points_change>0?'+':''}${d.points_change}\nСчет: ${d.new_score}\nОтвет: ${d.answer}`);
-            renderGameBoard(); // Обновляем поле, чтобы скрыть использованный вопрос
+            renderGameBoard();
         });
         
         socket.on('turn_changed', d => {
