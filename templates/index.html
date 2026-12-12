@@ -279,7 +279,8 @@
                 </div>
             </div>
 
-            <div id="buzz-section" class="hidden">
+            <!-- Кнопка ЖМЯК -->
+            <div id="buzz-section" class="hidden" style="margin-top: 20px;">
                 <button id="buzz-btn" class="buzz-btn" onclick="buzz()">ЖМЯК!</button>
             </div>
         </div>
@@ -290,22 +291,26 @@
         <div id="question-text" class="question-text"></div>
         <div id="buzz-info" style="font-size:20px; margin-bottom:20px; color:#ffd700; font-weight:700;"></div>
 
+        <!-- Секретный вопрос: выбор игрока -->
         <div id="secret-assign-panel" class="hidden">
             <p style="color:#ffd700;">Выберите, кому отдать секретный вопрос:</p>
             <div id="secret-players"></div>
         </div>
 
+        <!-- Блок ответа для админа -->
         <div id="admin-answer-display" class="hidden" style="background:rgba(46,204,113,0.15); padding:15px 30px; border-radius:12px; margin:15px 0; border:2px solid #2ecc71;">
             <div style="font-size:14px; color:#aab;">Правильный ответ:</div>
             <div id="admin-answer-text" style="font-size:26px; color:#2ecc71; font-weight:900;"></div>
         </div>
 
+        <!-- Кнопки управления ответом для админа -->
         <div id="admin-answer-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
             <button onclick="resolveAnswer(true)" style="background:linear-gradient(135deg,#2ecc71,#27ae60); width:auto; padding:15px 30px;">✅ Верно</button>
             <button onclick="resolveAnswer(false)" style="background:linear-gradient(135deg,#e74c3c,#c0392b); width:auto; padding:15px 30px;">❌ Неверно</button>
             <button onclick="hideQuestion()" style="background:#555; width:auto; padding:15px 30px;">Скрыть</button>
         </div>
 
+        <!-- Управление суперигрой для админа -->
         <div id="admin-supergame-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:20px;">
             <p style="color:#ffd700; width:100%;">Выберите победителя суперигры:</p>
             <div id="supergame-winner-buttons"></div>
@@ -313,6 +318,7 @@
     </div>
 
     <script>
+        // Снежинки
         for (let i = 0; i < 40; i++) {
             const s = document.createElement('div');
             s.className = 'snowflake';
@@ -414,13 +420,21 @@
             document.getElementById('question-modal').classList.remove('hidden');
             document.getElementById('question-text').innerText = `⚡ МОДИФИКАТОР: ${d.modifier_name}`;
             document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-half">${d.modifier_name}</span>`;
-            document.getElementById('buzz-info').innerText = 'Кто первый нажмёт ЖМЯК — забирает ход!';
+            
+            if (isAdmin) {
+                document.getElementById('buzz-info').innerText = 'Ожидание перехвата...';
+                document.getElementById('buzz-section').classList.add('hidden');
+            } else {
+                document.getElementById('buzz-info').innerText = 'Кто первый нажмёт ЖМЯК — забирает ход!';
+                const buzzSec = document.getElementById('buzz-section');
+                buzzSec.classList.remove('hidden');
+                buzzSec.style.display = 'block';
+                document.getElementById('buzz-btn').disabled = false;
+            }
+            
             document.getElementById('secret-assign-panel').classList.add('hidden');
             document.getElementById('admin-answer-display').classList.add('hidden');
             document.getElementById('admin-answer-controls').classList.add('hidden');
-            document.getElementById('buzz-section').classList.remove('hidden');
-            document.getElementById('buzz-btn').disabled = false;
-            if (isAdmin) document.getElementById('buzz-section').classList.add('hidden');
         });
         socket.on('modifier_buzzed', d => {
             document.getElementById('question-modal').classList.add('hidden');
@@ -434,13 +448,21 @@
             document.getElementById('question-modal').classList.remove('hidden');
             document.getElementById('question-text').innerText = d.question;
             document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-points">${d.points} баллов</span>`;
-            document.getElementById('buzz-info').innerText = '⚡ Нажмите ЖМЯК!';
+            
+            if (isAdmin) {
+                document.getElementById('buzz-info').innerText = 'Ожидание ответа игроков...';
+                document.getElementById('buzz-section').classList.add('hidden');
+            } else {
+                document.getElementById('buzz-info').innerText = '⚡ Нажмите ЖМЯК!';
+                const buzzSec = document.getElementById('buzz-section');
+                buzzSec.classList.remove('hidden');
+                buzzSec.style.display = 'block';
+                document.getElementById('buzz-btn').disabled = false;
+            }
+            
             document.getElementById('secret-assign-panel').classList.add('hidden');
             document.getElementById('admin-answer-display').classList.add('hidden');
             document.getElementById('admin-answer-controls').classList.add('hidden');
-            document.getElementById('buzz-section').classList.remove('hidden');
-            document.getElementById('buzz-btn').disabled = false;
-            if (isAdmin) document.getElementById('buzz-section').classList.add('hidden');
         });
         socket.on('admin_show_answer', d => {
             if (!isAdmin) return;
