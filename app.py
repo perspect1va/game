@@ -115,10 +115,8 @@ def generate_room_id():
             return room_id
 
 def prepare_round(round_num):
-    """Готовит поле для раунда: копирует темы, рандомно выбирает 2 секретных и 2 модификатора."""
     data = copy.deepcopy(GAME_DATA[round_num])
     themes = data["themes"]
-    
     all_questions = []
     for t_name, questions in themes.items():
         for i, q in enumerate(questions):
@@ -141,7 +139,6 @@ def prepare_round(round_num):
             "q": "",
             "a": ""
         }
-    
     return themes
 
 def get_player_list(room_id):
@@ -160,7 +157,6 @@ def get_current_player(room_id):
     return room['turn_order'][room['current_turn']]
 
 def advance_turn(room_id):
-    """Переходит к следующему игроку. Учитывает бонусные выборы."""
     room = rooms[room_id]
     current_sid = get_current_player(room_id)
     if current_sid and room['players'].get(current_sid, {}).get('bonus_picks', 0) > 0:
@@ -218,32 +214,6 @@ def handle_start_round(data):
         'current_player': get_current_player(room_id)
     }, room=room_id)
 
-@socketio.on('admin_start_supergame')
-def handle_start_supergame(data):
-    room_id = session.get('room_id')
-    if not room_id or room_id not in rooms or rooms[room_id]['admin_sid'] != request.sid:
-        return
-    room = rooms[room_id]
-    if len(room['players']) < 2:
-        emit('error', {'msg': 'Нужно хотя бы 2 игрока для суперигры'})
-        return
-    supergame_themes = [
-        "Космос", "Животные", "Кино", "Музыка", "Спорт", "Еда",
-        "Технологии", "Литература", "Мифология", "Страны", "Наука", "Искусство"
-    ]
-    room['supergame'] = {
-        'themes': supergame_themes,
-        'removal_turn': 0,
-        'bets': {},
-        'answers': {},
-        'phase': 'removal'
-    }
-    emit('supergame_started', {
-        'themes': supergame_themes,
-        'players': get_player_list(room_id),
-        'current_remover': list(room['players'].keys())[0]
-    }, room=room_id)
-
 @socketio.on('admin_resolve_answer')
 def handle_resolve_answer(data):
     room_id = session.get('room_id')
@@ -258,13 +228,13 @@ def handle_resolve_answer(data):
     correct = bool(data.get('correct'))
     q = active['data']
     points = q['points']
+    
+    # Применяем модификатор (даже если игрок его не видел)
     mod = q.get('modifier_type', 'normal')
-    if mod == 'half':
-        points = max(1, points // 2)
-    elif mod == 'double':
-        points *= 2
-    elif mod == 'negative':
-        points = -points if correct else abs(points)
+    if mod == 'half': points = max(1, points // 2)
+    elif mod == 'double': points *= 2
+    elif mod == 'negative': points = -points if correct else abs(points)
+    
     player = rooms[room_id]['players'][sid]
     if correct:
         player['score'] += points
@@ -295,6 +265,29 @@ def handle_adjust_score(data):
     if sid in rooms[room_id]['players']:
         rooms[room_id]['players'][sid]['score'] += delta
         broadcast_players(room_id)
+
+@socketio.on('admin_start_supergame')
+def handle_start_supergame(data):
+    room_id = session.get('room_id')
+    if not room_id or room_id not in rooms or rooms[room_id]['admin_sid'] != request.sid:
+        return
+    room = rooms[room_id]
+    if len(room['players']) < 2:
+        emit('error', {'msg': 'Нужно хотя бы 2 игрока'})
+        return
+    supergame_themes = ["Космос", "Животные", "Кино", "Музыка", "Спорт", "Еда", "Технологии", "Литература", "Мифология", "Страны", "Наука", "Искусство"]
+    room['supergame'] = {
+        'themes': supergame_themes,
+        'removal_turn': 0,
+        'bets': {},
+        'answers': {},
+        'phase': 'removal'
+    }
+    emit('supergame_started', {
+        'themes': supergame_themes,
+        'players': get_player_list(room_id),
+        'current_remover': list(room['players'].keys())[0]
+    }, room=room_id)
 
 # ==================== ИГРОК ====================
 
@@ -335,22 +328,10 @@ def handle_select_question(data):
     question = room['themes'][t_name][q_idx]
     if question.get('used'):
         return
-    if question.get('is_modifier'):
-        room['active_question'] = {
-            'type': 'modifier',
-            'modifier_name': question['modifier_name'],
-            'points': question['points'],
-            'buzzed_sid': None,
-            'theme': t_name,
-            'q_idx': q_idx
-        }
-        room['themes'][t_name][q_idx]['used'] = True
-        emit('modifier_appeared', {
-            'modifier_name': question['modifier_name'],
-            'points': question['points']
-        }, room=room_id)
-        return
+        
+    room['themes'][t_name][q_idx]['used'] = True
     
+    # Если это секретный вопрос — показываем только выбор игрока
     if question.get('is_secret'):
         room['active_question'] = {
             'type': 'secret',
@@ -360,9 +341,7 @@ def handle_select_question(data):
             'secret_holder': request.sid,
             'buzzed_sid': None
         }
-        room['themes'][t_name][q_idx]['used'] = True
         emit('secret_question_choose', {
-            'question': question['q'],
             'points': question['points'],
             'players': get_player_list(room_id),
             'holder_sid': request.sid
@@ -374,7 +353,29 @@ def handle_select_question(data):
             'holder_name': room['players'][request.sid]['name']
         }, room=room['admin_sid'])
         return
-    
+        
+    # Если модификатор — игрок видит просто спец-вопрос
+    if question.get('is_modifier'):
+        room['active_question'] = {
+            'type': 'modifier',
+            'data': question,
+            'theme': t_name,
+            'q_idx': q_idx,
+            'buzzed_sid': None
+        }
+        emit('show_question', {
+            'question': '⚡ СПЕЦВОПРОС ⚡',
+            'points': question['points'],
+            'theme': t_name
+        }, room=room_id)
+        emit('admin_show_modifier', {
+            'modifier_name': question['modifier_name'],
+            'points': question['points'],
+            'answer': 'Модификатор'
+        }, room=room['admin_sid'])
+        return
+        
+    # Обычный вопрос
     room['active_question'] = {
         'type': 'normal',
         'data': question,
@@ -382,7 +383,6 @@ def handle_select_question(data):
         'q_idx': q_idx,
         'buzzed_sid': None
     }
-    room['themes'][t_name][q_idx]['used'] = True
     emit('show_question', {
         'question': question['q'],
         'points': question['points'],
@@ -424,29 +424,14 @@ def handle_buzz():
     active = room['active_question']
     if not active:
         return
-    if active['type'] == 'modifier':
-        if active['buzzed_sid'] is not None:
-            return
-        active['buzzed_sid'] = request.sid
-        player_name = room['players'].get(request.sid, {}).get('name', '???')
-        emit('modifier_buzzed', {
-            'player_name': player_name,
-            'modifier_name': active['modifier_name'],
-            'points': active['points']
-        }, room=room_id)
-        room['current_turn'] = room['turn_order'].index(request.sid)
-        room['active_question'] = None
-        emit('turn_changed', {'current_player': request.sid}, room=room_id)
+    if active['buzzed_sid'] is not None:
         return
-    if active['type'] == 'normal':
-        if active['buzzed_sid'] is not None:
-            return
-        active['buzzed_sid'] = request.sid
-        player_name = room['players'].get(request.sid, {}).get('name', '???')
-        emit('buzz_result', {
-            'player_name': player_name,
-            'sid': request.sid
-        }, room=room_id)
+    active['buzzed_sid'] = request.sid
+    player_name = room['players'].get(request.sid, {}).get('name', '???')
+    emit('buzz_result', {
+        'player_name': player_name,
+        'sid': request.sid
+    }, room=room_id)
 
 # ==================== СУПЕРИГРА ====================
 
@@ -537,7 +522,8 @@ def handle_supergame_answer(data):
             results.append({
                 'name': p['name'],
                 'answer': ans,
-                'bet': sg['bets'].get(sid, 0)
+                'bet': sg['bets'].get(sid, 0),
+                'sid': sid
             })
         emit('supergame_results', {
             'results': results,
