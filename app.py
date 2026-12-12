@@ -13,9 +13,6 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-m
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode='eventlet')
 
 # ==================== ДАННЫЕ ИГРЫ ====================
-# (GAME_DATA и MODIFIERS остаются без изменений, они слишком длинные, 
-# но я добавил их в этот блок для полноты кода)
-
 GAME_DATA = {
     1: {
         "themes": {
@@ -250,9 +247,11 @@ def handle_resolve_answer(data):
     active = rooms[room_id]['active_question']
     if not active or not active.get('buzzed_sid'):
         return
+    
     sid = active['buzzed_sid']
     if sid not in rooms[room_id]['players']:
         return
+        
     correct = bool(data.get('correct'))
     q = active['data']
     points = q['points']
@@ -263,24 +262,59 @@ def handle_resolve_answer(data):
     elif mod == 'negative': points = -points if correct else abs(points)
     
     player = rooms[room_id]['players'][sid]
+    
     if correct:
         player['score'] += points
+        emit('answer_result', {
+            'correct': True,
+            'player_name': player['name'],
+            'points_change': points,
+            'new_score': player['score'],
+            'answer': q['a']
+        }, room=room_id)
+        
+        # Закрываем вопрос
+        rooms[room_id]['active_question'] = None
+        broadcast_players(room_id)
+        advance_turn(room_id)
+        check_round_end(room_id)
+        emit('turn_changed', {'current_player': get_current_player(room_id)}, room=room_id)
+        emit('themes_updated', {'themes': rooms[room_id]['themes']}, room=room_id)
+        
     else:
+        # Неверно: штраф, но вопрос остается активным
         player['score'] -= points
-    emit('answer_result', {
-        'correct': correct,
-        'player_name': player['name'],
-        'points_change': points if correct else -points,
-        'new_score': player['score'],
-        'answer': q['a']
-    }, room=room_id)
-    broadcast_players(room_id)
+        broadcast_players(room_id)
+        
+        # Запоминаем, кто уже ошибся
+        if 'wrong_players' not in active:
+            active['wrong_players'] = []
+        active['wrong_players'].append(sid)
+        
+        # Сбрасываем нажатие, чтобы другие могли нажать
+        active['buzzed_sid'] = None
+        
+        emit('wrong_answer', {
+            'player_name': player['name'],
+            'points_change': -points,
+            'new_score': player['score'],
+            'wrong_sid': sid
+        }, room=room_id)
+
+@socketio.on('admin_cancel_question')
+def handle_admin_cancel_question():
+    room_id = session.get('room_id')
+    if not room_id or room_id not in rooms or rooms[room_id]['admin_sid'] != request.sid:
+        return
+    active = rooms[room_id]['active_question']
+    if not active:
+        return
+        
     rooms[room_id]['active_question'] = None
     advance_turn(room_id)
     check_round_end(room_id)
+    emit('question_cancelled', room=room_id)
     emit('turn_changed', {'current_player': get_current_player(room_id)}, room=room_id)
-    
-    # Отправляем обновленное поле всем!
     emit('themes_updated', {'themes': rooms[room_id]['themes']}, room=room_id)
 
 @socketio.on('admin_adjust_score')
@@ -361,8 +395,6 @@ def handle_select_question(data):
         return
         
     room['themes'][t_name][q_idx]['used'] = True
-    
-    # Отправляем обновленное поле ВСЕМ сразу после выбора
     emit('themes_updated', {'themes': room['themes']}, room=room_id)
     
     if question.get('is_secret'):
@@ -372,7 +404,8 @@ def handle_select_question(data):
             'theme': t_name,
             'q_idx': q_idx,
             'secret_holder': request.sid,
-            'buzzed_sid': None
+            'buzzed_sid': None,
+            'wrong_players': []
         }
         emit('secret_question_choose', {
             'points': question['points'],
@@ -393,7 +426,8 @@ def handle_select_question(data):
             'data': question,
             'theme': t_name,
             'q_idx': q_idx,
-            'buzzed_sid': None
+            'buzzed_sid': None,
+            'wrong_players': []
         }
         emit('show_question', {
             'question': '⚡ СПЕЦВОПРОС ⚡',
@@ -412,7 +446,8 @@ def handle_select_question(data):
         'data': question,
         'theme': t_name,
         'q_idx': q_idx,
-        'buzzed_sid': None
+        'buzzed_sid': None,
+        'wrong_players': []
     }
     emit('show_question', {
         'question': question['q'],
@@ -439,7 +474,8 @@ def handle_secret_assign(data):
     emit('secret_assigned', {
         'question': active['data']['q'],
         'points': active['data']['points'],
-        'target_name': target_name
+        'target_name': target_name,
+        'target_sid': target_sid
     }, room=room_id)
     emit('admin_secret_assigned', {
         'target_name': target_name,
@@ -457,6 +493,11 @@ def handle_buzz():
         return
     if active['buzzed_sid'] is not None:
         return
+    # Проверяем, не ошибался ли уже этот игрок
+    if request.sid in active.get('wrong_players', []):
+        emit('error', {'msg': 'Вы уже ответили неправильно на этот вопрос!'})
+        return
+        
     active['buzzed_sid'] = request.sid
     player_name = room['players'].get(request.sid, {}).get('name', '???')
     emit('buzz_result', {
