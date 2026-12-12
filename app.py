@@ -164,6 +164,32 @@ def advance_turn(room_id):
         return
     room['current_turn'] = (room['current_turn'] + 1) % len(room['turn_order'])
 
+def check_round_end(room_id):
+    room = rooms[room_id]
+    total_questions = 0
+    used_questions = 0
+    for theme, questions in room['themes'].items():
+        for q in questions:
+            total_questions += 1
+            if q.get('used'):
+                used_questions += 1
+                
+    if total_questions > 0 and total_questions == used_questions:
+        room['round'] += 1
+        if room['round'] <= 3:
+            room['themes'] = prepare_round(room['round'])
+            room['turn_order'] = list(room['players'].keys())
+            room['current_turn'] = 0
+            for p in room['players'].values():
+                p['bonus_picks'] = 0
+            emit('round_started', {
+                'round': room['round'],
+                'themes': room['themes'],
+                'current_player': get_current_player(room_id)
+            }, room=room_id)
+        else:
+            emit('game_over', {'message': 'Все раунды завершены!'}, room=room_id)
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -229,7 +255,6 @@ def handle_resolve_answer(data):
     q = active['data']
     points = q['points']
     
-    # Применяем модификатор (даже если игрок его не видел)
     mod = q.get('modifier_type', 'normal')
     if mod == 'half': points = max(1, points // 2)
     elif mod == 'double': points *= 2
@@ -250,6 +275,7 @@ def handle_resolve_answer(data):
     broadcast_players(room_id)
     rooms[room_id]['active_question'] = None
     advance_turn(room_id)
+    check_round_end(room_id)
     emit('turn_changed', {'current_player': get_current_player(room_id)}, room=room_id)
 
 @socketio.on('admin_adjust_score')
@@ -331,7 +357,6 @@ def handle_select_question(data):
         
     room['themes'][t_name][q_idx]['used'] = True
     
-    # Если это секретный вопрос — показываем только выбор игрока
     if question.get('is_secret'):
         room['active_question'] = {
             'type': 'secret',
@@ -354,7 +379,6 @@ def handle_select_question(data):
         }, room=room['admin_sid'])
         return
         
-    # Если модификатор — игрок видит просто спец-вопрос
     if question.get('is_modifier'):
         room['active_question'] = {
             'type': 'modifier',
@@ -375,7 +399,6 @@ def handle_select_question(data):
         }, room=room['admin_sid'])
         return
         
-    # Обычный вопрос
     room['active_question'] = {
         'type': 'normal',
         'data': question,
