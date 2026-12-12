@@ -282,18 +282,16 @@
         <div id="question-text" class="question-text"></div>
         <div id="buzz-info" style="font-size:20px; margin-bottom:20px; color:#ffd700; font-weight:700;"></div>
 
-        <!-- Кнопка ЖМЯК теперь ЗДЕСЬ -->
+        <!-- Кнопка ЖМЯК -->
         <div id="buzz-section" style="margin: 20px 0;">
             <button id="buzz-btn" class="buzz-btn" onclick="buzz()">ЖМЯК!</button>
         </div>
 
-        <!-- Панель для секретного вопроса (кому отдать) -->
         <div id="secret-assign-panel" class="hidden" style="margin-top:20px; background:rgba(0,0,0,0.5); padding:20px; border-radius:12px;">
             <p style="color:#ffd700;">Выберите, кому отдать этот вопрос:</p>
             <div id="secret-players"></div>
         </div>
 
-        <!-- Панель для админа -->
         <div id="admin-answer-display" class="hidden" style="background:rgba(46,204,113,0.15); padding:15px 30px; border-radius:12px; margin:15px 0; border:2px solid #2ecc71;">
             <div style="font-size:14px; color:#aab;">Правильный ответ:</div>
             <div id="admin-answer-text" style="font-size:26px; color:#2ecc71; font-weight:900;"></div>
@@ -365,6 +363,10 @@
             }).join('') || '<em>❄️ Ожидание игроков...</em>';
         });
         socket.on('room_closed', d => { alert(d.reason); location.reload(); });
+        socket.on('game_over', d => {
+            alert(d.message);
+            location.reload();
+        });
 
         function startRound(n) { socket.emit('admin_start_round', { round: n }); }
         function startSupergame() { socket.emit('admin_start_supergame'); }
@@ -388,8 +390,7 @@
                     <h4>🎯 ${theme}</h4>
                     ${questions.map((q, qi) => {
                         const used = q.used ? 'used' : '';
-                        // Игроки видят только баллы, никаких секретов или модификаторов
-                        const label = `${q.points}`;
+                        const label = q.used ? '✓' : `${q.points}`;
                         const disabled = q.used || (mySid !== currentPlayerSid) ? 'disabled' : '';
                         return `<button class="question-btn ${used}" onclick="selectQuestion('${theme}', ${qi})" ${disabled}>${label}</button>`;
                     }).join('')}
@@ -410,13 +411,11 @@
             el.innerText = `🎯 Сейчас выбирает: ${name}`;
         }
 
-        // Обычный вопрос (и модификатор для игроков выглядит так же)
         socket.on('show_question', d => {
             document.getElementById('question-modal').classList.remove('hidden');
             document.getElementById('question-text').innerText = d.question;
             document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-points">${d.points} баллов</span>`;
             
-            // Скрываем все панели
             document.getElementById('secret-assign-panel').classList.add('hidden');
             document.getElementById('admin-answer-display').classList.add('hidden');
             document.getElementById('admin-answer-controls').classList.add('hidden');
@@ -431,7 +430,6 @@
             }
         });
 
-        // Секретный вопрос (показывается только выбравшему)
         socket.on('secret_question_choose', d => {
             document.getElementById('question-modal').classList.remove('hidden');
             document.getElementById('question-text').innerText = `🤫 СЕКРЕТНЫЙ ВОПРОС`;
@@ -470,7 +468,6 @@
             }
         });
 
-        // Панели для админа
         socket.on('admin_show_answer', d => {
             if (!isAdmin) return;
             document.getElementById('admin-answer-text').innerText = d.answer;
@@ -520,6 +517,7 @@
         socket.on('answer_result', d => {
             hideQuestion();
             alert(`${d.correct?'✅ Верно!':'❌ Неверно!'}\n${d.player_name}: ${d.points_change>0?'+':''}${d.points_change}\nСчет: ${d.new_score}\nОтвет: ${d.answer}`);
+            renderGameBoard(); // Обновляем поле, чтобы скрыть использованный вопрос
         });
         
         socket.on('turn_changed', d => {
