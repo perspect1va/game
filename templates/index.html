@@ -299,7 +299,7 @@
         <div id="admin-answer-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
             <button onclick="resolveAnswer(true)" style="background:linear-gradient(135deg,#2ecc71,#27ae60); width:auto; padding:15px 30px;">✅ Верно</button>
             <button onclick="resolveAnswer(false)" style="background:linear-gradient(135deg,#e74c3c,#c0392b); width:auto; padding:15px 30px;">❌ Неверно</button>
-            <button onclick="hideQuestion()" style="background:#555; width:auto; padding:15px 30px;">Скрыть</button>
+            <button onclick="cancelQuestion()" style="background:#555; width:auto; padding:15px 30px;">🚫 Отменить вопрос</button>
         </div>
 
         <div id="admin-supergame-controls" class="hidden" style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:20px;">
@@ -382,7 +382,6 @@
             updateTurnIndicator();
         });
         
-        // Слушаем обновление поля!
         socket.on('themes_updated', d => {
             currentThemeData = d.themes;
             renderGameBoard();
@@ -483,7 +482,7 @@
             if (!isAdmin) return;
             document.getElementById('question-text').innerText = `⚡ МОДИФИКАТОР: ${d.modifier_name}`;
             document.getElementById('modifier-display').innerHTML = `<span class="modifier-badge mod-points">${d.points} баллов</span>`;
-            document.getElementById('admin-answer-text').innerText = 'Вопрос сгорает (нажмите Верно/Неверно для перехода хода)';
+            document.getElementById('admin-answer-text').innerText = 'Вопрос сгорает (нажмите Отменить)';
             document.getElementById('admin-answer-display').classList.remove('hidden');
             document.getElementById('admin-answer-controls').classList.remove('hidden');
         });
@@ -515,12 +514,37 @@
         
         function resolveAnswer(c) { socket.emit('admin_resolve_answer', { correct: c }); }
         
-        function hideQuestion() {
-            document.getElementById('question-modal').classList.add('hidden');
+        function cancelQuestion() {
+            socket.emit('admin_cancel_question');
         }
         
+        socket.on('question_cancelled', () => {
+            document.getElementById('question-modal').classList.add('hidden');
+            alert('Вопрос отменен и сгорел.');
+        });
+
+        socket.on('wrong_answer', d => {
+            // Если игрок ответил неправильно, но вопрос не закрыт
+            if (!isAdmin && d.wrong_sid !== mySid) {
+                // Другим игрокам снова показываем кнопку ЖМЯК
+                document.getElementById('buzz-section').classList.remove('hidden');
+                document.getElementById('buzz-btn').disabled = false;
+                document.getElementById('buzz-info').innerText = `❌ ${d.player_name} ответил неверно. Жмите ЖМЯК!`;
+            } else if (!isAdmin && d.wrong_sid === mySid) {
+                // Тому, кто ошибся, кнопка не показывается
+                document.getElementById('buzz-section').classList.add('hidden');
+                document.getElementById('buzz-info').innerText = `❌ Вы ответили неверно. Ждем других...`;
+            }
+            
+            if (isAdmin) {
+                // Админу сбрасываем панель в режим ожидания ответа
+                document.getElementById('admin-answer-controls').classList.add('hidden');
+                document.getElementById('buzz-info').innerText = `❌ ${d.player_name} ошибся. Ждем остальных...`;
+            }
+        });
+        
         socket.on('answer_result', d => {
-            hideQuestion();
+            document.getElementById('question-modal').classList.add('hidden');
             alert(`${d.correct?'✅ Верно!':'❌ Неверно!'}\n${d.player_name}: ${d.points_change>0?'+':''}${d.points_change}\nСчет: ${d.new_score}\nОтвет: ${d.answer}`);
             renderGameBoard();
         });
